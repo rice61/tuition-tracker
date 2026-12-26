@@ -196,6 +196,27 @@
   .dock .attend { background: var(--primary); color: #fff; box-shadow: 0 6px 16px rgba(79,140,255,.4); }
   .dock .leave { background: #EEF1F6; color: #475569; }
   .dock .pay { background: #FFF4E6; color: #D97706; }
+  .dock .book { background: #EEF4FF; color: var(--primary-dark); }
+  .dock button { font-size: 13px; padding: 14px 4px; }
+
+  /* 預約 */
+  .booking { flex-wrap: wrap; }
+  .booking .when { font-weight: 700; font-size: 15px; }
+  .booking .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .booking.due { border: 1.5px solid var(--primary); }
+  .booking.overdue { border: 1.5px solid #F59E0B; }
+  .booking .actions { display: flex; gap: 6px; width: 100%; margin-top: 10px; }
+  .booking .actions button {
+    flex: 1; border: none; border-radius: 12px; padding: 10px 4px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .booking .actions button:active { transform: scale(.96); }
+  .booking .b-attend { background: var(--primary); color: #fff; }
+  .booking .b-leave { background: #EEF1F6; color: #475569; }
+  .booking .b-edit { background: #F8FAFC; color: #475569; border: 1.5px solid #E2E8F0 !important; }
+  .booking .b-cancel { background: #FEF2F2; color: #EF4444; }
+  .tag.due { background: #EEF4FF; color: var(--primary); }
+  .tag.late { background: #FFF7E6; color: #D97706; }
 
   /* 提示 */
   .toast {
@@ -335,6 +356,9 @@
     </div>
   </section>
 
+  <h2>即將上課／預約紀錄</h2>
+  <ul id="booking-list"></ul>
+
   <h2>最近上堂</h2>
   <ul id="lesson-list"></ul>
 
@@ -353,6 +377,7 @@
 <div class="dock">
   <button id="btn-attend" class="attend">✅ 有去</button>
   <button id="btn-leave" class="leave">請假</button>
+  <button id="btn-book" class="book">📅 預約</button>
   <button id="btn-payment" class="pay">💰 匯款</button>
 </div>
 
@@ -371,6 +396,20 @@
     <menu>
       <button type="button" class="cancel" id="p-cancel">取消</button>
       <button type="submit" class="primary" id="p-save">儲存</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- 預約 -->
+<dialog id="booking-dialog">
+  <form id="booking-form">
+    <h3 id="b-title">預約上課</h3>
+    <label>日期<input type="date" id="b-date" required></label>
+    <label>時間<input type="time" id="b-time" step="300" required></label>
+    <div class="error" id="b-error"></div>
+    <menu>
+      <button type="button" class="cancel" id="b-cancel">取消</button>
+      <button type="submit" class="primary">儲存</button>
     </menu>
   </form>
 </dialog>
@@ -446,6 +485,7 @@ let currentUser = null;
 /* ================= Storage（localStorage） ================= */
 const KEY_PAYMENTS = 'tuition_payments';
 const KEY_LESSONS  = 'tuition_lessons';
+const KEY_BOOKINGS = 'tuition_bookings';
 const Storage = {
   load: k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } },
   save: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('儲存失敗：手機空間可能不足'); } }
@@ -459,6 +499,7 @@ function ensureIds(list, key) {
 }
 let payments = ensureIds(Storage.load(KEY_PAYMENTS), KEY_PAYMENTS);
 let lessons  = ensureIds(Storage.load(KEY_LESSONS),  KEY_LESSONS);
+let bookings = ensureIds(Storage.load(KEY_BOOKINGS), KEY_BOOKINGS);
 
 /* ================= Logic ================= */
 const Logic = {
@@ -467,15 +508,50 @@ const Logic = {
     const used   = lessons.filter(l => l.attended).length; // 請假唔扣堂
     return bought - used;
   },
-  addLesson(attended) {
-    const rec = { id: newId(), date: today(), attended: !!attended };
+  addLesson(attended, extra = {}) {
+    const rec = { id: newId(), date: extra.date || today(), attended: !!attended };
+    if (extra.time) rec.time = extra.time;
+    if (extra.bookingId) rec.bookingId = extra.bookingId;
     lessons.push(rec);
     Storage.save(KEY_LESSONS, lessons);
     return rec;
   },
   removeLesson(id) {
+    const rec = lessons.find(l => l.id === id);
     lessons = lessons.filter(l => l.id !== id);
     Storage.save(KEY_LESSONS, lessons);
+    // 刪掉由預約產生的上堂記錄時，預約回到「已預約」
+    if (rec && rec.bookingId) Logic.setBookingStatus(rec.bookingId, 'booked');
+  },
+  /* ---- 預約 ---- */
+  saveBooking({ id, date, time }) {
+    if (id) {
+      const b = bookings.find(x => x.id === id);
+      if (b) { b.date = date; b.time = time; }
+    } else {
+      bookings.push({ id: newId(), date, time, status: 'booked' });
+    }
+    Storage.save(KEY_BOOKINGS, bookings);
+  },
+  removeBooking(id) {
+    bookings = bookings.filter(b => b.id !== id);
+    Storage.save(KEY_BOOKINGS, bookings);
+  },
+  setBookingStatus(id, status) {
+    const b = bookings.find(x => x.id === id);
+    if (b) { b.status = status; Storage.save(KEY_BOOKINGS, bookings); }
+  },
+  // 預約完成：有去 → 扣 1 堂；請假 → 不扣
+  completeBooking(id, attended) {
+    const b = bookings.find(x => x.id === id);
+    if (!b) return null;
+    const rec = Logic.addLesson(attended, { date: b.date, time: b.time, bookingId: b.id });
+    Logic.setBookingStatus(id, attended ? 'done' : 'leave');
+    return rec;
+  },
+  openBookings() {
+    return bookings.filter(b => b.status === 'booked')
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   },
   addPayment({ date, amount, lessons: n, receiptPath }) {
     const rec = { id: newId(), date, amount: Number(amount), lessons: Number(n), receiptPath: receiptPath || null };
@@ -501,7 +577,7 @@ const Logic = {
       total: g[m].reduce((s, p) => s + Number(p.amount || 0), 0)
     }));
   },
-  exportJSON: () => JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), payments, lessons }, null, 2),
+  exportJSON: () => JSON.stringify({ version: 3, exportedAt: new Date().toISOString(), payments, lessons, bookings }, null, 2),
   importJSON(text) {
     const d = JSON.parse(text);
     if (!Array.isArray(d.payments) || !Array.isArray(d.lessons)) throw new Error('格式錯誤');
@@ -512,9 +588,22 @@ const Logic = {
       lessons: Number(p.lessons) || 0,
       receiptPath: p.receiptPath || null
     }));
-    lessons = d.lessons.map(l => ({ id: l.id || newId(), date: String(l.date || ''), attended: !!l.attended }));
+    lessons = d.lessons.map(l => {
+      const r = { id: l.id || newId(), date: String(l.date || ''), attended: !!l.attended };
+      if (l.time) r.time = String(l.time);
+      if (l.bookingId) r.bookingId = String(l.bookingId);
+      return r;
+    });
+    // 舊備份沒有預約資料，就保留目前的預約
+    if (Array.isArray(d.bookings)) {
+      bookings = d.bookings.map(b => ({
+        id: b.id || newId(), date: String(b.date || ''), time: String(b.time || ''),
+        status: ['booked', 'done', 'leave'].includes(b.status) ? b.status : 'booked'
+      }));
+    }
     Storage.save(KEY_PAYMENTS, payments);
     Storage.save(KEY_LESSONS, lessons);
+    Storage.save(KEY_BOOKINGS, bookings);
   }
 };
 
@@ -595,17 +684,53 @@ const delBtn = (type, id) =>
   `<button class="del" data-type="${type}" data-id="${escapeHTML(id)}" aria-label="刪除">×</button>`;
 
 function renderLessons() {
-  const ls = lessons.slice().sort((a, b) => String(b.date).localeCompare(a.date));
+  const ls = lessons.slice().sort((a, b) => (String(b.date) + (b.time || '')).localeCompare(String(a.date) + (a.time || '')));
   $('lesson-list').innerHTML = ls.length
     ? ls.slice(0, 10).map(l => `
         <li>
-          <span class="date">${escapeHTML(l.date)}</span>
+          <span class="date">${escapeHTML(l.date)}${l.time ? ' ' + escapeHTML(l.time) : ''}</span>
           <span class="right">
             <span class="tag ${l.attended ? 'ok' : 'no'}">${l.attended ? '有去' : '請假'}</span>
             ${delBtn('lesson', l.id)}
           </span>
         </li>`).join('')
     : '<li><span class="date">未有記錄</span></li>';
+}
+
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+function bookingLabel(b) {
+  const [y, m, d] = b.date.split('-').map(Number);
+  const wd = WEEK[new Date(y, m - 1, d).getDay()];
+  return `${m} 月 ${d} 日（${wd}）${b.time}`;
+}
+function renderBookings() {
+  const list = Logic.openBookings();
+  if (!list.length) {
+    $('booking-list').innerHTML = '<li><span class="date">未有預約，按下方「📅 預約」新增</span></li>';
+    return;
+  }
+  const now = new Date();
+  const nowKey = `${today()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  $('booking-list').innerHTML = list.map(b => {
+    const key = `${b.date} ${b.time}`;
+    let cls = '', tag = '';
+    if (b.date < today()) { cls = 'overdue'; tag = '<span class="tag late">待確認</span>'; }
+    else if (key <= nowKey) { cls = 'due'; tag = '<span class="tag due">上課時間到了</span>'; }
+    else if (b.date === today()) { tag = '<span class="tag due">今天</span>'; }
+    return `
+      <li class="booking ${cls}">
+        <span class="info">
+          <span class="when">${escapeHTML(bookingLabel(b))}</span>
+        </span>
+        ${tag}
+        <span class="actions">
+          <button class="b-attend" data-act="attend" data-id="${escapeHTML(b.id)}">✅ 有去</button>
+          <button class="b-leave" data-act="leave" data-id="${escapeHTML(b.id)}">請假</button>
+          <button class="b-edit" data-act="edit" data-id="${escapeHTML(b.id)}">修改</button>
+          <button class="b-cancel" data-act="cancel" data-id="${escapeHTML(b.id)}">取消</button>
+        </span>
+      </li>`;
+  }).join('');
 }
 
 function thumbHTML(p) {
@@ -667,6 +792,7 @@ function renderAuth() {
 function render() {
   renderBalance();
   renderMonthCard();
+  renderBookings();
   renderLessons();
   renderPayments();
   renderAuth();
@@ -710,6 +836,49 @@ $('btn-leave').addEventListener('click', () => {
   render();
   toast(`已記錄 ${rec.date} 請假`, () => Logic.removeLesson(rec.id));
 });
+
+/* ================= 預約 ================= */
+const bdlg = $('booking-dialog');
+let editingBookingId = null;
+function openBooking(b) {
+  editingBookingId = b ? b.id : null;
+  $('b-title').textContent = b ? '修改預約' : '預約上課';
+  $('b-date').value = b ? b.date : today();
+  $('b-time').value = b ? b.time : '';
+  $('b-error').textContent = '';
+  bdlg.showModal();
+}
+$('btn-book').addEventListener('click', () => openBooking(null));
+$('b-cancel').addEventListener('click', () => bdlg.close());
+$('booking-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const date = $('b-date').value, time = $('b-time').value;
+  if (!date || !time) { $('b-error').textContent = '日期和時間都要選'; return; }
+  const editing = !!editingBookingId;
+  Logic.saveBooking({ id: editingBookingId, date, time });
+  bdlg.close();
+  render();
+  toast(editing ? '已修改預約' : `已預約 ${bookingLabel({ date, time })}`);
+});
+$('booking-list').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const b = bookings.find(x => x.id === id);
+  if (!b) return;
+  const act = btn.dataset.act;
+  if (act === 'edit') { openBooking(b); return; }
+  if (act === 'cancel') {
+    if (await ask(`取消 ${bookingLabel(b)} 的預約？`, '取消預約')) { Logic.removeBooking(id); render(); toast('已取消預約'); }
+    return;
+  }
+  const attended = act === 'attend';
+  const rec = Logic.completeBooking(id, attended);
+  render();
+  if (rec) toast(`已記錄 ${bookingLabel(b)} ${attended ? '有去，扣 1 堂' : '請假'}`, () => Logic.removeLesson(rec.id));
+});
+// 每分鐘更新一次，讓「上課時間到了」準時出現
+setInterval(() => { if (!document.hidden) renderBookings(); }, 60000);
 
 /* ================= 刪除 / 大圖 ================= */
 document.addEventListener('click', async e => {
@@ -885,7 +1054,8 @@ $('btn-import').addEventListener('change', async e => {
     text = await file.text();
     const d = JSON.parse(text);
     if (!Array.isArray(d.payments) || !Array.isArray(d.lessons)) throw new Error('格式錯誤');
-    if (!await ask(`匯入 ${d.lessons.length} 筆上堂、${d.payments.length} 筆匯款，會取代目前所有記錄，確定嗎？`, '匯入')) return;
+    const nb = Array.isArray(d.bookings) ? `、${d.bookings.length} 筆預約` : '';
+    if (!await ask(`匯入 ${d.lessons.length} 筆上堂、${d.payments.length} 筆匯款${nb}，會取代目前所有記錄，確定嗎？`, '匯入')) return;
     Logic.importJSON(text);
     render();
     toast('匯入成功');
