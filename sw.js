@@ -1,6 +1,6 @@
 /* 學費堂數記錄 Service Worker
    改咗 index.html 之後，將 CACHE 版本號 +1，手機先會攞新版。 */
-const CACHE = 'tuition-v2';
+const CACHE = 'tuition-v3';
 const SUPABASE_SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
