@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4F8CFF">
+<meta name="theme-color" content="#007AFF">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="學費堂數">
@@ -13,12 +13,12 @@
 <style>
   :root {
     color-scheme: light;
-    --primary: #4F8CFF;
-    --primary-dark: #3A6FD8;
-    --bg: #F2F5FA;
+    --primary: #007AFF;
+    --primary-dark: #0062CC;
+    --bg: #F2F2F7;
     --card: #FFFFFF;
     --text: #1F2937;
-    --muted: #8A94A6;
+    --muted: #8E8E93;
     --ok: #22C55E;
     --no: #94A3B8;
     --radius: 20px;
@@ -62,11 +62,11 @@
 
   /* 餘額卡 */
   .balance-card {
-    background: linear-gradient(135deg, #4F8CFF, #6FA8FF);
+    background: linear-gradient(135deg, #5B9BFF, #007AFF);
     color: #fff;
     border-radius: var(--radius);
     padding: 28px 24px;
-    box-shadow: 0 10px 30px rgba(79, 140, 255, .35);
+    box-shadow: 0 10px 30px rgba(0, 122, 255, .3);
     position: relative;
     overflow: hidden;
     transition: background .3s;
@@ -173,10 +173,10 @@
   .dock {
     position: fixed;
     left: 0; right: 0; bottom: 0;
-    background: rgba(255,255,255,.92);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid #E5EAF2;
+    background: rgba(255,255,255,.82);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid rgba(0,0,0,.08);
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     display: flex;
     gap: 10px;
@@ -184,24 +184,30 @@
   }
   .dock button {
     flex: 1;
+    min-width: 0;
+    min-height: 56px;
     border: none;
-    border-radius: 16px;
-    padding: 14px 8px;
-    font-size: 14px;
-    font-weight: 700;
+    border-radius: 18px;
+    padding: 0 2px;
+    font-size: 19px;
+    font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: transform .1s ease, opacity .1s ease;
   }
   .dock button:active { transform: scale(.96); opacity: .85; }
-  .dock .attend { background: var(--primary); color: #fff; box-shadow: 0 6px 16px rgba(79,140,255,.4); }
+  .dock .attend { background: var(--primary); color: #fff; box-shadow: 0 6px 16px rgba(0,122,255,.35); }
   .dock .leave { background: #EEF1F6; color: #475569; }
-  .dock .pay { background: #FFF4E6; color: #D97706; }
+  .dock .pay { background: #FEF3C7; color: #92400E; }
+  .dock .book { background: #E5E7EB; color: #374151; }
+  .dock .leave { background: #E5E7EB; color: #374151; }
+  @media (max-width: 380px) { .dock button { font-size: 16px; } }
   h2.with-btn { display: flex; justify-content: space-between; align-items: center; }
   .add-btn {
     border: none; background: var(--primary); color: #fff;
     font-size: 13px; font-weight: 700;
     padding: 8px 14px; border-radius: 999px; cursor: pointer;
-    box-shadow: 0 4px 12px rgba(79,140,255,.35);
+    box-shadow: 0 4px 12px rgba(0,122,255,.3);
   }
   .add-btn:active { transform: scale(.96); }
 
@@ -228,7 +234,7 @@
   .toast {
     position: fixed;
     left: 16px; right: 16px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(96px + env(safe-area-inset-bottom));
     background: #1F2937;
     color: #fff;
     border-radius: 14px;
@@ -362,7 +368,7 @@
     </div>
   </section>
 
-  <h2 class="with-btn"><span>即將上課／預約紀錄</span><button class="add-btn" id="btn-book">＋ 新增預約</button></h2>
+  <h2>即將上課／預約紀錄</h2>
   <ul id="booking-list"></ul>
 
   <h2>最近上堂</h2>
@@ -383,6 +389,7 @@
 <div class="dock">
   <button id="btn-attend" class="attend">✅ 有去</button>
   <button id="btn-leave" class="leave">請假</button>
+  <button id="btn-book" class="book">📅 預約</button>
   <button id="btn-payment" class="pay">💰 匯款</button>
 </div>
 
@@ -720,7 +727,7 @@ function bookingLabel(b) {
 function renderBookings() {
   const list = Logic.openBookings();
   if (!list.length) {
-    $('booking-list').innerHTML = '<li><span class="date">未有預約，按右上「＋ 新增預約」</span></li>';
+    $('booking-list').innerHTML = '<li><span class="date">未有預約，按下方「📅 預約」新增</span></li>';
     return;
   }
   const now = new Date();
