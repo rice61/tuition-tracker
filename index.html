@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F8CFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="學費堂數">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>學費堂數記錄</title>
+<style>
+  :root {
+    color-scheme: light;
+    --primary: #4F8CFF;
+    --primary-dark: #3A6FD8;
+    --bg: #F2F5FA;
+    --card: #FFFFFF;
+    --text: #1F2937;
+    --muted: #8A94A6;
+    --ok: #22C55E;
+    --no: #94A3B8;
+    --radius: 20px;
+    --shadow: 0 6px 20px rgba(31, 41, 55, .08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Noto Sans TC", "PingFang TC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+  header {
+    padding: 20px 20px 12px;
+    font-size: 20px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  header .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); }
+  header .title { flex: 1; }
+  header .auth {
+    border: none;
+    background: #fff;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+    max-width: 55%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  main { padding: 0 20px; }
+
+  /* 餘額卡 */
+  .balance-card {
+    background: linear-gradient(135deg, #4F8CFF, #6FA8FF);
+    color: #fff;
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    box-shadow: 0 10px 30px rgba(79, 140, 255, .35);
+    position: relative;
+    overflow: hidden;
+    transition: background .3s;
+  }
+  .balance-card::after {
+    content: "";
+    position: absolute;
+    right: -40px; top: -40px;
+    width: 160px; height: 160px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.12);
+  }
+  .balance-card.low { background: linear-gradient(135deg, #F59E0B, #FBBF24); box-shadow: 0 10px 30px rgba(245,158,11,.35); }
+  .balance-card.out { background: linear-gradient(135deg, #EF4444, #F87171); box-shadow: 0 10px 30px rgba(239,68,68,.35); }
+  .balance-card .label { font-size: 14px; opacity: .85; letter-spacing: 1px; }
+  .balance-card .big { font-size: 72px; font-weight: 800; line-height: 1.05; margin-top: 6px; }
+  .balance-card .unit { font-size: 16px; opacity: .9; margin-left: 6px; }
+  .balance-card .alert {
+    display: none;
+    position: relative; z-index: 1;
+    margin-top: 12px;
+    font-size: 14px; font-weight: 700;
+    background: rgba(255,255,255,.22);
+    border-radius: 999px;
+    padding: 6px 12px;
+    width: fit-content;
+  }
+  .balance-card.low .alert, .balance-card.out .alert { display: block; }
+
+  /* 本月匯款卡 */
+  .month-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-top: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .month-card .left .title { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .month-card .left .date { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .month-card .right { text-align: right; }
+  .month-card .right .amount { font-size: 22px; font-weight: 800; color: var(--primary); }
+  .month-card .right .lessons { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  h2 { font-size: 15px; color: var(--muted); margin: 28px 4px 10px; font-weight: 600; }
+
+  /* 月份分組 */
+  .month-group { margin-bottom: 18px; }
+  .month-header {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 0 4px 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .month-header .total { color: var(--muted); font-weight: 600; }
+
+  ul { list-style: none; padding: 0; margin: 0; }
+  li {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    box-shadow: var(--shadow);
+    font-size: 14px;
+  }
+  li .date { font-weight: 600; }
+  li .info { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  li .right { display: flex; align-items: center; gap: 6px; }
+  li .tag { font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; width: fit-content; }
+  .tag.ok { background: #E8F9EE; color: var(--ok); }
+  .tag.no { background: #EEF1F6; color: var(--no); }
+  li .del {
+    border: none; background: none;
+    color: #CBD5E1; font-size: 20px; line-height: 1;
+    padding: 2px 4px; cursor: pointer;
+  }
+  li .del:active { color: #EF4444; }
+
+  .thumb {
+    width: 64px; height: 64px;
+    flex: none;
+    border-radius: 12px;
+    object-fit: cover;
+    background: #EEF1F6;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    display: block;
+  }
+  .thumb.empty {
+    display: flex; align-items: center; justify-content: center;
+    color: #CBD5E1; font-size: 11px; cursor: default;
+  }
+
+  /* 底部快捷列 */
+  .dock {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    background: rgba(255,255,255,.92);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #E5EAF2;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+  }
+  .dock button {
+    flex: 1;
+    border: none;
+    border-radius: 16px;
+    padding: 14px 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .1s ease, opacity .1s ease;
+  }
+  .dock button:active { transform: scale(.96); opacity: .85; }
+  .dock .attend { background: var(--primary); color: #fff; box-shadow: 0 6px 16px rgba(79,140,255,.4); }
+  .dock .leave { background: #EEF1F6; color: #475569; }
+  .dock .pay { background: #FFF4E6; color: #D97706; }
+
+  /* 提示 */
+  .toast {
+    position: fixed;
+    left: 16px; right: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    background: #1F2937;
+    color: #fff;
+    border-radius: 14px;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    z-index: 30;
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: none; pointer-events: auto; }
+  .toast button { border: none; background: none; color: #93C5FD; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+  /* 對話框 */
+  dialog {
+    border: none;
+    border-radius: 24px;
+    padding: 24px;
+    width: 90%;
+    max-width: 360px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  }
+  dialog::backdrop { background: rgba(15,23,42,.45); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  dialog h3 { margin: 0 0 16px; font-size: 18px; }
+  dialog p { margin: 0; font-size: 15px; line-height: 1.5; }
+  dialog label {
+    display: block;
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  dialog input {
+    width: 100%;
+    padding: 12px;
+    margin-top: 6px;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 12px;
+    font-size: 16px;
+    outline: none;
+    transition: border .15s;
+    background: #fff;
+  }
+  dialog input[type=file] { padding: 10px; font-size: 14px; }
+  dialog input:focus { border-color: var(--primary); }
+  dialog .preview { width: 100%; max-height: 160px; object-fit: contain; border-radius: 12px; margin-top: 8px; display: none; background: #F8FAFC; }
+  dialog .hint { font-size: 12px; color: var(--muted); margin-top: 6px; font-weight: 500; }
+  dialog .error { color: #EF4444; font-size: 13px; min-height: 18px; margin-top: 4px; }
+  dialog menu { display: flex; gap: 10px; padding: 0; margin: 20px 0 0; }
+  dialog menu button {
+    flex: 1;
+    padding: 14px;
+    border-radius: 14px;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  dialog menu button:disabled { opacity: .5; }
+  dialog menu .cancel { background: #EEF1F6; color: #475569; }
+  dialog menu .primary { background: var(--primary); color: #fff; }
+  dialog menu .danger { background: #EF4444; color: #fff; }
+  dialog .switch { margin-top: 14px; text-align: center; font-size: 13px; }
+  dialog .switch button { border: none; background: none; color: var(--primary); font-weight: 700; font-size: 13px; cursor: pointer; }
+
+  /* 大圖 */
+  .lightbox {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.92);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 50;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .lightbox.show { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+  .lightbox .close {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top)); right: 16px;
+    width: 44px; height: 44px;
+    border-radius: 50%; border: none;
+    background: rgba(255,255,255,.15); color: #fff;
+    font-size: 24px; cursor: pointer;
+  }
+  .lightbox .loading { color: #fff; font-size: 14px; }
+
+  .backup { display: flex; gap: 10px; margin-top: 16px; }
+  .backup button, .backup label {
+    flex: 1;
+    text-align: center;
+    padding: 12px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1.5px solid #E2E8F0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+  }
+  .status { font-size: 12px; color: var(--muted); text-align: center; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="dot"></span>
+  <span class="title">學費堂數記錄</span>
+  <button class="auth" id="btn-auth">登入</button>
+</header>
+
+<main>
+  <section class="balance-card" id="balance-card">
+    <div class="label">剩餘堂數</div>
+    <div><span id="remaining" class="big">0</span><span class="unit">堂</span></div>
+    <div class="alert" id="balance-alert"></div>
+  </section>
+
+  <section class="month-card">
+    <div class="left">
+      <div class="title">本月匯款</div>
+      <div class="date" id="month-date">—</div>
+    </div>
+    <div class="right">
+      <div class="amount" id="month-amount">—</div>
+      <div class="lessons" id="month-lessons"></div>
+    </div>
+  </section>
+
+  <h2>最近上堂</h2>
+  <ul id="lesson-list"></ul>
+
+  <h2>匯款記錄</h2>
+  <div id="payment-list"></div>
+
+  <div class="backup">
+    <button id="btn-export">匯出備份</button>
+    <label>匯入備份<input type="file" id="btn-import" accept="application/json,.json" hidden></label>
+  </div>
+  <div class="status" id="status"></div>
+</main>
+
+<div class="toast" id="toast"><span id="toast-text"></span><button id="toast-undo">復原</button></div>
+
+<div class="dock">
+  <button id="btn-attend" class="attend">✅ 有去</button>
+  <button id="btn-leave" class="leave">請假</button>
+  <button id="btn-payment" class="pay">💰 匯款</button>
+</div>
+
+<!-- 匯款 -->
+<dialog id="payment-dialog">
+  <form id="payment-form">
+    <h3>記錄匯款</h3>
+    <label>匯款日期<input type="date" id="p-date" required></label>
+    <label>金額<input type="number" id="p-amount" min="0" step="1" inputmode="numeric" required></label>
+    <label>買入堂數<input type="number" id="p-lessons" min="1" step="1" inputmode="numeric" required></label>
+    <label>匯款截圖（選填）
+      <input type="file" id="p-receipt" accept="image/*">
+      <img class="preview" id="p-preview" alt="截圖預覽">
+    </label>
+    <div class="error" id="p-error"></div>
+    <menu>
+      <button type="button" class="cancel" id="p-cancel">取消</button>
+      <button type="submit" class="primary" id="p-save">儲存</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- 登入 -->
+<dialog id="login-dialog">
+  <form id="login-form">
+    <h3 id="login-title">登入</h3>
+    <label>Email<input type="email" id="l-email" autocomplete="email" required></label>
+    <label>密碼<input type="password" id="l-password" autocomplete="current-password" minlength="6" required></label>
+    <div class="error" id="l-error"></div>
+    <menu>
+      <button type="button" class="cancel" id="l-cancel">取消</button>
+      <button type="submit" class="primary" id="l-submit">登入</button>
+    </menu>
+    <div class="switch"><span id="l-switch-text">未有帳號？</span><button type="button" id="l-switch">註冊</button></div>
+  </form>
+</dialog>
+
+<!-- 確認 -->
+<dialog id="confirm-dialog">
+  <form method="dialog">
+    <p id="confirm-text"></p>
+    <menu>
+      <button value="cancel" class="cancel">取消</button>
+      <button value="ok" class="danger" id="confirm-ok">確定</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- 大圖 -->
+<div class="lightbox" id="lightbox">
+  <button class="close" id="lb-close" aria-label="關閉">×</button>
+  <span class="loading" id="lb-loading">載入中…</span>
+  <img id="lb-img" alt="匯款截圖">
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ================= Supabase 設定（換成你自己的） ================= */
+const SUPABASE_URL = 'https://zdwshldmqqezxguzyojj.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_fbTNNN-g36HQePooou39Mw_8bjTMJ_e';
+const BUCKET = 'receipts';
+
+/* ================= 其他設定 ================= */
+const DEFAULT_AMOUNT = 4000;   // 預設月費
+const DEFAULT_LESSONS = 4;     // 預設買入堂數
+const LOW_THRESHOLD = 2;       // 剩幾堂開始提醒
+const SIGNED_URL_TTL = 3600;   // 截圖連結有效秒數（1 小時）
+
+/* ================= 工具 ================= */
+const $ = id => document.getElementById(id);
+// 用手機本地時間，不用 UTC（否則台灣早上 8 點前會記成前一天）
+const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => localDate();
+const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const newId = () =>
+  (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+  : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+/* ================= Supabase ================= */
+const configured = !SUPABASE_URL.includes('YOUR-PROJECT') && !SUPABASE_ANON_KEY.includes('YOUR-ANON-KEY');
+let sb = null;
+if (configured && window.supabase) {
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true }
+  });
+}
+let currentUser = null;
+
+/* ================= Storage（localStorage） ================= */
+const KEY_PAYMENTS = 'tuition_payments';
+const KEY_LESSONS  = 'tuition_lessons';
+const Storage = {
+  load: k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } },
+  save: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('儲存失敗：手機空間可能不足'); } }
+};
+// 每筆記錄加 id，才能刪除單筆（舊資料自動補上）
+function ensureIds(list, key) {
+  let changed = false;
+  list.forEach(r => { if (!r.id) { r.id = newId(); changed = true; } });
+  if (changed) Storage.save(key, list);
+  return list;
+}
+let payments = ensureIds(Storage.load(KEY_PAYMENTS), KEY_PAYMENTS);
+let lessons  = ensureIds(Storage.load(KEY_LESSONS),  KEY_LESSONS);
+
+/* ================= Logic ================= */
+const Logic = {
+  remaining() {
+    const bought = payments.reduce((s, p) => s + Number(p.lessons || 0), 0);
+    const used   = lessons.filter(l => l.attended).length; // 請假唔扣堂
+    return bought - used;
+  },
+  addLesson(attended) {
+    const rec = { id: newId(), date: today(), attended: !!attended };
+    lessons.push(rec);
+    Storage.save(KEY_LESSONS, lessons);
+    return rec;
+  },
+  removeLesson(id) {
+    lessons = lessons.filter(l => l.id !== id);
+    Storage.save(KEY_LESSONS, lessons);
+  },
+  addPayment({ date, amount, lessons: n, receiptPath }) {
+    const rec = { id: newId(), date, amount: Number(amount), lessons: Number(n), receiptPath: receiptPath || null };
+    payments.push(rec);
+    Storage.save(KEY_PAYMENTS, payments);
+    return rec;
+  },
+  removePayment(id) {
+    payments = payments.filter(p => p.id !== id);
+    Storage.save(KEY_PAYMENTS, payments);
+  },
+  currentMonthPayment() {
+    const m = today().slice(0, 7);
+    return payments.filter(p => String(p.date).startsWith(m))
+      .sort((a, b) => String(b.date).localeCompare(a.date))[0] || null;
+  },
+  groupPaymentsByMonth() {
+    const g = {};
+    payments.forEach(p => { const m = String(p.date).slice(0, 7); (g[m] = g[m] || []).push(p); });
+    return Object.keys(g).sort((a, b) => b.localeCompare(a)).map(m => ({
+      month: m,
+      items: g[m].sort((a, b) => String(b.date).localeCompare(a.date)),
+      total: g[m].reduce((s, p) => s + Number(p.amount || 0), 0)
+    }));
+  },
+  exportJSON: () => JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), payments, lessons }, null, 2),
+  importJSON(text) {
+    const d = JSON.parse(text);
+    if (!Array.isArray(d.payments) || !Array.isArray(d.lessons)) throw new Error('格式錯誤');
+    payments = d.payments.map(p => ({
+      id: p.id || newId(),
+      date: String(p.date || ''),
+      amount: Number(p.amount) || 0,
+      lessons: Number(p.lessons) || 0,
+      receiptPath: p.receiptPath || null
+    }));
+    lessons = d.lessons.map(l => ({ id: l.id || newId(), date: String(l.date || ''), attended: !!l.attended }));
+    Storage.save(KEY_PAYMENTS, payments);
+    Storage.save(KEY_LESSONS, lessons);
+  }
+};
+
+/* ================= 截圖：上傳與簽名網址 ================= */
+const urlCache = new Map(); // path -> { url, exp }
+
+// 上傳前縮圖到最長邊 1600px，省流量和空間；失敗就上傳原檔
+async function shrinkImage(file) {
+  try {
+    if (!/^image\/(jpeg|png|webp|heic|heif)/i.test(file.type) || file.size < 400 * 1024) return file;
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? new File([blob], 'receipt.jpg', { type: 'image/jpeg' }) : file;
+  } catch { return file; }
+}
+
+async function uploadReceipt(file) {
+  const f = await shrinkImage(file);
+  const ext = (f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '');
+  const path = `${currentUser.id}/${today()}-${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type, upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+async function signedUrls(paths) {
+  const now = Date.now();
+  const need = paths.filter(p => { const c = urlCache.get(p); return !c || c.exp < now + 60000; });
+  if (need.length && sb && currentUser) {
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(need, SIGNED_URL_TTL);
+    if (!error && data) data.forEach(d => {
+      if (d.signedUrl) urlCache.set(d.path, { url: d.signedUrl, exp: now + SIGNED_URL_TTL * 1000 });
+    });
+  }
+  const out = {};
+  paths.forEach(p => { const c = urlCache.get(p); if (c) out[p] = c.url; });
+  return out;
+}
+
+/* ================= UI ================= */
+function renderBalance() {
+  const n = Logic.remaining();
+  $('remaining').textContent = n;
+  const card = $('balance-card');
+  card.classList.remove('low', 'out');
+  $('balance-alert').textContent = '';
+  if (!payments.length) return;
+  if (n <= 0) {
+    card.classList.add('out');
+    $('balance-alert').textContent = n < 0 ? `⚠️ 已超上 ${-n} 堂，記得匯款` : '⚠️ 堂數用完了，記得匯款';
+  } else if (n <= LOW_THRESHOLD) {
+    card.classList.add('low');
+    $('balance-alert').textContent = `🔔 只剩 ${n} 堂，該準備匯款了`;
+  }
+}
+
+function renderMonthCard() {
+  const cur = Logic.currentMonthPayment();
+  if (!cur) {
+    $('month-date').textContent = '本月未匯款';
+    $('month-date').style.color = 'var(--muted)';
+    $('month-amount').textContent = '—';
+    $('month-lessons').textContent = '';
+    return;
+  }
+  $('month-date').style.color = '';
+  $('month-date').textContent = cur.date;
+  $('month-amount').textContent = `$${cur.amount}`;
+  $('month-lessons').textContent = `買入 ${cur.lessons} 堂`;
+}
+
+const delBtn = (type, id) =>
+  `<button class="del" data-type="${type}" data-id="${escapeHTML(id)}" aria-label="刪除">×</button>`;
+
+function renderLessons() {
+  const ls = lessons.slice().sort((a, b) => String(b.date).localeCompare(a.date));
+  $('lesson-list').innerHTML = ls.length
+    ? ls.slice(0, 10).map(l => `
+        <li>
+          <span class="date">${escapeHTML(l.date)}</span>
+          <span class="right">
+            <span class="tag ${l.attended ? 'ok' : 'no'}">${l.attended ? '有去' : '請假'}</span>
+            ${delBtn('lesson', l.id)}
+          </span>
+        </li>`).join('')
+    : '<li><span class="date">未有記錄</span></li>';
+}
+
+function thumbHTML(p) {
+  if (!p.receiptPath) return '<span class="thumb empty">無截圖</span>';
+  return `<button class="thumb" data-path="${escapeHTML(p.receiptPath)}" aria-label="睇大圖"></button>`;
+}
+
+function renderPayments() {
+  const groups = Logic.groupPaymentsByMonth();
+  if (!groups.length) {
+    $('payment-list').innerHTML = '<li><span class="date">未有記錄</span></li>';
+    return;
+  }
+  $('payment-list').innerHTML = groups.map(g => `
+    <div class="month-group">
+      <div class="month-header">
+        <span>${escapeHTML(g.month)}</span>
+        <span class="total">合計 $${escapeHTML(g.total)}</span>
+      </div>
+      <ul>
+      ${g.items.map(p => `
+        <li>
+          ${thumbHTML(p)}
+          <span class="info">
+            <span class="date">${escapeHTML(p.date)}</span>
+            <span class="tag ok">$${escapeHTML(p.amount)} · ${escapeHTML(p.lessons)} 堂</span>
+          </span>
+          ${delBtn('payment', p.id)}
+        </li>`).join('')}
+      </ul>
+    </div>`).join('');
+  loadThumbs();
+}
+
+// 把縮圖換成真正的圖片（需要登入）
+async function loadThumbs() {
+  const btns = [...document.querySelectorAll('.thumb[data-path]')];
+  if (!btns.length || !sb || !currentUser) return;
+  const urls = await signedUrls([...new Set(btns.map(b => b.dataset.path))]);
+  btns.forEach(b => {
+    const u = urls[b.dataset.path];
+    if (!u || b.querySelector('img')) return;
+    const img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = '匯款截圖';
+    img.loading = 'lazy';
+    img.src = u;
+    img.onerror = () => { b.textContent = '無法載入'; b.classList.add('empty'); };
+    b.replaceChildren(img);
+  });
+}
+
+function renderAuth() {
+  const btn = $('btn-auth');
+  if (!configured) { btn.textContent = '未設定 Supabase'; return; }
+  btn.textContent = currentUser ? `${currentUser.email} · 登出` : '登入';
+}
+
+function render() {
+  renderBalance();
+  renderMonthCard();
+  renderLessons();
+  renderPayments();
+  renderAuth();
+}
+
+function setStatus(t) { $('status').textContent = t; }
+
+/* ================= 提示 / 確認 ================= */
+let toastTimer = null, undoAction = null;
+function toast(text, onUndo) {
+  $('toast-text').textContent = text;
+  undoAction = onUndo || null;
+  $('toast-undo').hidden = !onUndo;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').classList.remove('show'); undoAction = null; }, onUndo ? 5000 : 3000);
+}
+$('toast-undo').addEventListener('click', () => {
+  if (undoAction) { undoAction(); render(); }
+  undoAction = null;
+  $('toast').classList.remove('show');
+});
+
+const cdlg = $('confirm-dialog');
+function ask(text, okLabel = '確定') {
+  $('confirm-text').textContent = text;
+  $('confirm-ok').textContent = okLabel;
+  cdlg.returnValue = '';
+  cdlg.showModal();
+  return new Promise(res => cdlg.addEventListener('close', () => res(cdlg.returnValue === 'ok'), { once: true }));
+}
+
+/* ================= 上堂 ================= */
+$('btn-attend').addEventListener('click', () => {
+  const rec = Logic.addLesson(true);
+  render();
+  toast(`已記錄 ${rec.date} 有去`, () => Logic.removeLesson(rec.id));
+});
+$('btn-leave').addEventListener('click', () => {
+  const rec = Logic.addLesson(false);
+  render();
+  toast(`已記錄 ${rec.date} 請假`, () => Logic.removeLesson(rec.id));
+});
+
+/* ================= 刪除 / 大圖 ================= */
+document.addEventListener('click', async e => {
+  const del = e.target.closest('.del');
+  if (del) {
+    const { type, id } = del.dataset;
+    if (type === 'lesson') {
+      const r = lessons.find(l => l.id === id);
+      if (r && await ask(`刪除 ${r.date} 的「${r.attended ? '有去' : '請假'}」記錄？`, '刪除')) { Logic.removeLesson(id); render(); }
+    } else {
+      const r = payments.find(p => p.id === id);
+      if (r && await ask(`刪除 ${r.date} 的匯款 $${r.amount}？`, '刪除')) { Logic.removePayment(id); render(); }
+    }
+    return;
+  }
+  const th = e.target.closest('.thumb[data-path]');
+  if (th) openLightbox(th.dataset.path);
+});
+
+async function openLightbox(path) {
+  if (!sb || !currentUser) { toast('請先登入先睇到截圖'); openLogin(); return; }
+  const img = $('lb-img');
+  img.removeAttribute('src');
+  img.style.display = 'none';
+  $('lb-loading').style.display = '';
+  $('lb-loading').textContent = '載入中…';
+  $('lightbox').classList.add('show');
+  const urls = await signedUrls([path]);
+  if (!urls[path]) { $('lb-loading').textContent = '無法載入截圖'; return; }
+  img.onload = () => { $('lb-loading').style.display = 'none'; img.style.display = ''; };
+  img.onerror = () => { $('lb-loading').textContent = '無法載入截圖'; };
+  img.src = urls[path];
+}
+const closeLightbox = () => $('lightbox').classList.remove('show');
+$('lb-close').addEventListener('click', closeLightbox);
+$('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLightbox(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+/* ================= 匯款 ================= */
+const pdlg = $('payment-dialog');
+$('btn-payment').addEventListener('click', () => {
+  if (!configured) { toast('請先喺程式頂部填好 Supabase 設定'); return; }
+  if (!currentUser) { toast('請先登入先可以記錄匯款'); openLogin(); return; }
+  $('p-date').value = today();
+  $('p-amount').value = DEFAULT_AMOUNT;
+  $('p-lessons').value = DEFAULT_LESSONS;
+  $('p-receipt').value = '';
+  $('p-preview').style.display = 'none';
+  $('p-preview').removeAttribute('src');
+  $('p-error').textContent = '';
+  $('p-save').disabled = false;
+  $('p-save').textContent = '儲存';
+  pdlg.showModal();
+});
+$('p-cancel').addEventListener('click', () => pdlg.close());
+$('p-receipt').addEventListener('change', () => {
+  const f = $('p-receipt').files[0];
+  const pv = $('p-preview');
+  if (pv.src) URL.revokeObjectURL(pv.src);
+  if (!f) { pv.style.display = 'none'; return; }
+  pv.src = URL.createObjectURL(f);
+  pv.style.display = 'block';
+});
+$('payment-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const date = $('p-date').value;
+  const amount = $('p-amount').value;
+  const n = $('p-lessons').value;
+  if (!date || amount === '' || !n) { $('p-error').textContent = '日期、金額、堂數都要填'; return; }
+  const file = $('p-receipt').files[0];
+  let receiptPath = null;
+  $('p-save').disabled = true;
+  if (file) {
+    $('p-save').textContent = '上傳中…';
+    try { receiptPath = await uploadReceipt(file); }
+    catch (err) {
+      $('p-error').textContent = '截圖上傳失敗：' + (err.message || err);
+      $('p-save').disabled = false;
+      $('p-save').textContent = '儲存';
+      return;
+    }
+  }
+  const rec = Logic.addPayment({ date, amount, lessons: n, receiptPath });
+  pdlg.close();
+  render();
+  toast(`已記錄匯款 $${rec.amount}${receiptPath ? '（含截圖）' : ''}`);
+});
+
+/* ================= 登入 ================= */
+const ldlg = $('login-dialog');
+let signUpMode = false;
+function setLoginMode(up) {
+  signUpMode = up;
+  $('login-title').textContent = up ? '註冊' : '登入';
+  $('l-submit').textContent = up ? '註冊' : '登入';
+  $('l-switch-text').textContent = up ? '已有帳號？' : '未有帳號？';
+  $('l-switch').textContent = up ? '登入' : '註冊';
+  $('l-password').autocomplete = up ? 'new-password' : 'current-password';
+  $('l-error').textContent = '';
+}
+function openLogin() {
+  if (!configured) { toast('請先喺程式頂部填好 Supabase 設定'); return; }
+  setLoginMode(false);
+  $('l-submit').disabled = false;
+  ldlg.showModal();
+}
+$('l-switch').addEventListener('click', () => setLoginMode(!signUpMode));
+$('l-cancel').addEventListener('click', () => ldlg.close());
+$('login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!sb) return;
+  const email = $('l-email').value.trim();
+  const password = $('l-password').value;
+  $('l-submit').disabled = true;
+  $('l-error').textContent = '';
+  try {
+    if (signUpMode) {
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) throw error;
+      if (!data.session) {
+        setLoginMode(false);
+        $('l-error').textContent = '已寄出確認信，請到信箱按連結後再回來登入';
+        $('l-submit').disabled = false;
+        return;
+      }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+    $('l-password').value = '';
+    ldlg.close();
+    toast('已登入');
+  } catch (err) {
+    $('l-error').textContent = /Invalid login/i.test(err.message) ? 'Email 或密碼不對' : (err.message || '登入失敗');
+  }
+  $('l-submit').disabled = false;
+});
+
+$('btn-auth').addEventListener('click', async () => {
+  if (!configured) { toast('請先喺程式頂部填好 Supabase 設定'); return; }
+  if (!currentUser) { openLogin(); return; }
+  if (await ask('要登出嗎？記錄仍會留喺呢部手機。', '登出')) {
+    await sb.auth.signOut();
+    urlCache.clear();
+    toast('已登出');
+  }
+});
+
+/* ================= 備份 ================= */
+$('btn-export').addEventListener('click', async () => {
+  const json = Logic.exportJSON();
+  const name = `tuition-backup-${today()}.json`;
+  const file = new File([json], name, { type: 'application/json' });
+  // iPhone 用分享表單儲存到「檔案」最穩陣
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (err) { if (err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('btn-import').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let text;
+  try {
+    text = await file.text();
+    const d = JSON.parse(text);
+    if (!Array.isArray(d.payments) || !Array.isArray(d.lessons)) throw new Error('格式錯誤');
+    if (!await ask(`匯入 ${d.lessons.length} 筆上堂、${d.payments.length} 筆匯款，會取代目前所有記錄，確定嗎？`, '匯入')) return;
+    Logic.importJSON(text);
+    render();
+    toast('匯入成功');
+  } catch (err) { toast('匯入失敗：' + (err.message || '檔案格式不對')); }
+});
+
+/* ================= 啟動 ================= */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+window.addEventListener('online', () => { setStatus(''); loadThumbs(); });
+window.addEventListener('offline', () => setStatus('離線中：記錄照常儲存，截圖要上網先睇到'));
+if (!navigator.onLine) setStatus('離線中：記錄照常儲存，截圖要上網先睇到');
+
+render();
+
+if (!configured) {
+  setStatus('請先喺 index.html 頂部填好 SUPABASE_URL 同 SUPABASE_ANON_KEY');
+} else if (!window.supabase) {
+  setStatus('Supabase 載入失敗（離線？）記錄照常儲存');
+} else {
+  sb.auth.getSession().then(({ data }) => { currentUser = data.session?.user || null; render(); });
+  sb.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    render();
+  });
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
